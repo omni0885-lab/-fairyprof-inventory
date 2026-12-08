@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FAIRYPROF — Анализ остатков и продаж</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --tiffany:#0aabab;
+    --tiffany-dark:#08898a;
+    --tiffany-light:#e6f7f7;
+    --bg:#f7fafa;
+    --text:#1f2a2a;
+    --muted:#6b7a7a;
+    --danger:#e2574c;
+    --warn:#e6a23c;
+    --ok:#3fa96a;
+    --border:#dcebeb;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    padding:24px;
+  }
+  .wrap{max-width:1100px;margin:0 auto;}
+  h1{font-size:22px;margin:0 0 4px;color:var(--tiffany-dark);}
+  .subtitle{color:var(--muted);font-size:14px;margin-bottom:24px;}
+  .card{
+    background:#fff;
+    border:1px solid var(--border);
+    border-radius:14px;
+    padding:20px;
+    margin-bottom:18px;
+    box-shadow:0 1px 3px rgba(10,171,171,0.06);
+  }
+  .card h2{font-size:15px;margin:0 0 14px;color:var(--tiffany-dark);display:flex;align-items:center;gap:8px;}
+  .step-num{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:22px;height:22px;border-radius:50%;background:var(--tiffany);color:#fff;
+    font-size:12px;font-weight:600;flex:none;
+  }
+  .drop{
+    border:2px dashed var(--border);
+    border-radius:12px;
+    padding:28px;
+    text-align:center;
+    cursor:pointer;
+    transition:.15s;
+    color:var(--muted);
+    font-size:14px;
+  }
+  .drop.drag{border-color:var(--tiffany);background:var(--tiffany-light);}
+  .drop input{display:none;}
+  .drop strong{color:var(--tiffany-dark);}
+  .file-chip{
+    display:inline-flex;align-items:center;gap:8px;
+    background:var(--tiffany-light);color:var(--tiffany-dark);
+    padding:6px 12px;border-radius:999px;font-size:13px;margin-top:10px;
+  }
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;}
+  label{font-size:12.5px;color:var(--muted);display:block;margin-bottom:5px;}
+  select,input[type=number]{
+    width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;
+    font-size:14px;background:#fff;color:var(--text);
+  }
+  select:focus,input:focus{outline:none;border-color:var(--tiffany);}
+  .btn{
+    background:var(--tiffany);color:#fff;border:none;border-radius:9px;
+    padding:11px 20px;font-size:14px;font-weight:600;cursor:pointer;transition:.15s;
+  }
+  .btn:hover{background:var(--tiffany-dark);}
+  .btn:disabled{background:#b9cccc;cursor:not-allowed;}
+  .btn.ghost{background:#fff;color:var(--tiffany-dark);border:1px solid var(--tiffany);}
+  .btn.ghost:hover{background:var(--tiffany-light);}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
+  .hidden{display:none !important;}
+  .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:6px;}
+  .stat{background:var(--tiffany-light);border-radius:12px;padding:14px 16px;}
+  .stat .num{font-size:24px;font-weight:700;color:var(--tiffany-dark);}
+  .stat.danger{background:#fdeceb;}
+  .stat.danger .num{color:var(--danger);}
+  .stat.warn{background:#fdf3e4;}
+  .stat.warn .num{color:var(--warn);}
+  .stat .lbl{font-size:12px;color:var(--muted);margin-top:2px;}
+  .tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;}
+  .tab{
+    padding:8px 14px;border-radius:999px;font-size:13px;cursor:pointer;
+    border:1px solid var(--border);background:#fff;color:var(--muted);
+  }
+  .tab.active{background:var(--tiffany);border-color:var(--tiffany);color:#fff;}
+  .search{margin-bottom:12px;}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;}
+  th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--border);}
+  th{color:var(--muted);font-weight:600;cursor:pointer;user-select:none;white-space:nowrap;}
+  th:hover{color:var(--tiffany-dark);}
+  tbody tr:hover{background:var(--tiffany-light);}
+  .badge{padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;}
+  .badge.danger{background:#fdeceb;color:var(--danger);}
+  .badge.warn{background:#fdf3e4;color:var(--warn);}
+  .badge.ok{background:#e8f5ee;color:var(--ok);}
+  .badge.muted{background:#eef3f3;color:var(--muted);}
+  .table-wrap{overflow-x:auto;max-height:520px;overflow-y:auto;}
+  .empty{text-align:center;color:var(--muted);padding:30px 0;font-size:14px;}
+  .foot-note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5;}
+  .err{color:var(--danger);font-size:13px;margin-top:10px;}
+  .copy-toast{
+    position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+    background:var(--tiffany-dark);color:#fff;padding:9px 18px;border-radius:999px;
+    font-size:13px;opacity:0;transition:.2s;pointer-events:none;
+  }
+  .copy-toast.show{opacity:1;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>FAIRYPROF — Анализ остатков и продаж</h1>
+  <div class="subtitle">Кидаешь выгрузку из POS — получаешь топ/антитоп продаж и список того, что нужно закупить. Всё считается прямо в браузере, файл никуда не отправляется.</div>
+
+  <div class="card" id="modeCard">
+    <h2><span class="step-num">1</span> Сколько файлов будешь загружать?</h2>
+    <div class="tabs" id="modeTabs">
+      <div class="tab active" data-mode="one">Один файл (остаток + продажи вместе)</div>
+      <div class="tab" data-mode="two">Два файла (остатки отдельно, продажи отдельно)</div>
+    </div>
+    <div class="foot-note">Если в одном отчёте POS уже есть и остаток, и продано — бери первый вариант. Если остаток в одной выгрузке, а продажи по товарам — в другой, бери второй.</div>
+  </div>
+
+  <div class="card" id="uploadCard">
+    <h2><span class="step-num">2</span> Загрузи файл(ы) выгрузки (CSV или XLSX)</h2>
+    <div id="uploadOne">
+      <div class="drop" id="drop">
+        <div id="dropText">Перетащи файл сюда или <strong>нажми, чтобы выбрать</strong><br><span style="font-size:12px">Нужны колонки: название товара, остаток на складе, продано за период</span></div>
+        <input type="file" id="fileInput" accept=".csv,.xlsx,.xls">
+      </div>
+      <div id="fileChip"></div>
+    </div>
+    <div id="uploadTwo" class="hidden">
+      <div class="grid">
+        <div>
+          <label style="margin-bottom:8px;">Файл с остатками (общая таблица товаров)</label>
+          <div class="drop" id="dropStock">
+            <div>Перетащи файл сюда или <strong>нажми, чтобы выбрать</strong><br><span style="font-size:12px">Нужны: название товара, остаток на складе</span></div>
+            <input type="file" id="fileInputStock" accept=".csv,.xlsx,.xls">
+          </div>
+          <div id="fileChipStock"></div>
+        </div>
+        <div>
+          <label style="margin-bottom:8px;">Файл «Продажи по товарам» за период</label>
+          <div class="drop" id="dropSales">
+            <div>Перетащи файл сюда или <strong>нажми, чтобы выбрать</strong><br><span style="font-size:12px">Нужны: название товара, количество продано</span></div>
+            <input type="file" id="fileInputSales" accept=".csv,.xlsx,.xls">
+          </div>
+          <div id="fileChipSales"></div>
+        </div>
+      </div>
+    </div>
+    <div class="err hidden" id="fileErr"></div>
+  </div>
+
+  <div class="card hidden" id="mapCard">
+    <h2><span class="step-num">3</span> Проверь, какие колонки за что отвечают</h2>
+    <div id="mapOne"><div class="grid" id="mapGrid"></div></div>
+    <div id="mapTwo" class="hidden">
+      <label style="margin-bottom:8px;">Файл с остатками</label>
+      <div class="grid" id="mapGridStock"></div>
+      <label style="margin:16px 0 8px;">Файл с продажами</label>
+      <div class="grid" id="mapGridSales"></div>
+    </div>
+    <div class="foot-note">Если колонки определились неверно — просто выбери нужные вручную из списков выше. Товары сопоставляются по названию — если в одном файле название длиннее или чуть иначе написано, строка не совпадёт.</div>
+  </div>
+
+  <div class="card hidden" id="settingsCard">
+    <h2><span class="step-num">4</span> Настройки расчёта</h2>
+    <div class="grid">
+      <div>
+        <label>За сколько дней эта выгрузка (период продаж)</label>
+        <input type="number" id="periodDays" min="1" value="30">
+      </div>
+      <div>
+        <label>На сколько дней вперёд закупаем</label>
+        <input type="number" id="targetDays" min="1" value="30">
+      </div>
+      <div>
+        <label>Порог «критично мало» (дней остатка)</label>
+        <input type="number" id="critDays" min="1" value="7">
+      </div>
+    </div>
+    <div class="row" style="margin-top:16px;">
+      <button class="btn" id="calcBtn">Рассчитать</button>
+    </div>
+  </div>
+
+  <div class="card hidden" id="resultsCard">
+    <h2>Результат</h2>
+    <div class="summary" id="summary"></div>
+    <div class="tabs" id="tabs">
+      <div class="tab active" data-tab="reorder">Нужно закупить</div>
+      <div class="tab" data-tab="top">Топ продаж</div>
+      <div class="tab" data-tab="worst">Антитоп (плохо продаётся)</div>
+      <div class="tab" data-tab="unknown">Нет данных по остатку</div>
+      <div class="tab" data-tab="belowmin">Ниже своего минимума</div>
+      <div class="tab" data-tab="all">Все товары</div>
+    </div>
+    <div class="row search">
+      <input type="text" id="searchBox" placeholder="Поиск по названию..." style="max-width:280px;">
+      <select id="abcFilter" style="max-width:170px;">
+        <option value="all">Все классы ABC</option>
+        <option value="A">Только A</option>
+        <option value="B">Только B</option>
+        <option value="C">Только C</option>
+      </select>
+      <button class="btn ghost" id="exportBtn">Скачать таблицу с рекомендациями</button>
+    </div>
+    <div class="foot-note">ABC — по выручке (если выбрана колонка «Выручка»), иначе по количеству продаж: A — товары, дающие первые ~80% дохода, B — следующие ~15%, C — остальное. «Мин. остаток (свой)» — впиши порог прямо в ячейке, он сохранится в этом браузере; когда остаток товара опустится до этого значения или ниже, он попадёт во вкладку «Ниже своего минимума» с пометкой, в каком он классе ABC.</div>
+    <div class="table-wrap">
+      <table id="dataTable">
+        <thead><tr id="tableHead"></tr></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+      <div class="empty hidden" id="emptyMsg">Ничего не найдено</div>
+    </div>
+  </div>
+</div>
+<div class="copy-toast" id="toast"></div>
+
+<script>
+(function(){
+  let mode = 'one'; // 'one' or 'two'
+  let headers = [];      // raw header names from file (single-file mode)
+  let rawData = [];       // array of arrays (full parsed sheet, incl. header row) — single-file mode
+  let colMap = { name:-1, stock:-1, sold:-1, revenue:-1 };
+
+  let headersStock = [], rawDataStock = [], colMapStock = { name:-1, stock:-1 };
+  let headersSales = [], rawDataSales = [], colMapSales = { name:-1, sold:-1, revenue:-1 };
+
+  let computed = [];
+  let settings = { periodDays:30, targetDays:30, critDays:7 };
+  let activeTab = 'reorder';
+  let sortKey = null, sortDir = 1;
+  let minStockMap = {}; // normName -> custom minimum stock the user set for that product
+
+  const $ = id => document.getElementById(id);
+
+  // ---------- mode toggle ----------
+  document.querySelectorAll('#modeTabs .tab').forEach(t=>{
+    t.addEventListener('click', ()=>{
+      document.querySelectorAll('#modeTabs .tab').forEach(x=>x.classList.remove('active'));
+      t.classList.add('active');
+      mode = t.dataset.mode;
+      $('uploadOne').classList.toggle('hidden', mode!=='one');
+      $('uploadTwo').classList.toggle('hidden', mode!=='two');
+      $('mapOne').classList.toggle('hidden', mode!=='one');
+      $('mapTwo').classList.toggle('hidden', mode!=='two');
+      $('mapCard').classList.add('hidden');
+      $('settingsCard').classList.add('hidden');
+      $('resultsCard').classList.add('hidden');
+      $('fileErr').classList.add('hidden');
+    });
+  });
+
+  function toast(msg){
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(()=>t.classList.remove('show'), 1800);
+  }
+
+  // ---------- persisted column-name hints (best effort, per-browser only) ----------
+  function loadHints(){
+    try{
+      const raw = localStorage.getItem('fp_inventory_hints');
+      return raw ? JSON.parse(raw) : null;
+    }catch(e){ return null; }
+  }
+  function saveHints(h){
+    try{ localStorage.setItem('fp_inventory_hints', JSON.stringify(h)); }catch(e){}
+  }
+
+  // ---------- file handling ----------
+  const drop = $('drop'), fileInput = $('fileInput');
+  drop.addEventListener('click', ()=>fileInput.click());
+  ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev, e=>{e.preventDefault(); drop.classList.add('drag');}));
+  ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev, e=>{e.preventDefault(); drop.classList.remove('drag');}));
+  drop.addEventListener('drop', e=>{
+    const f = e.dataTransfer.files[0];
+    if(f) handleFile(f);
+  });
+  fileInput.addEventListener('change', e=>{
+    const f = e.target.files[0];
+    if(f) handleFile(f);
+  });
+
+  function parseFile(file, cb){
+    const reader = new FileReader();
+    reader.onload = function(e){
+      try{
+        let wb;
+        if(file.name.toLowerCase().endsWith('.csv')){
+          wb = XLSX.read(e.target.result, {type:'string'});
+        } else {
+          wb = XLSX.read(e.target.result, {type:'array'});
+        }
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(sheet, {header:1, raw:true, defval:''});
+        if(!json.length){ showErr('Файл пустой или не распознан.'); return; }
+        cb(json);
+      }catch(err){
+        showErr('Не получилось прочитать файл: ' + err.message);
+      }
+    };
+    reader.onerror = function(){ showErr('Не получилось прочитать файл.'); };
+    if(file.name.toLowerCase().endsWith('.csv')){
+      reader.readAsText(file, 'utf-8');
+    } else {
+      reader.readAsArrayBuffer(file);
+    }
+  }
+
+  function handleFile(file){
+    $('fileErr').classList.add('hidden');
+    $('fileChip').innerHTML = `<span class="file-chip">📄 ${escapeHtml(file.name)}</span>`;
+    parseFile(file, json=>{
+      rawData = json;
+      headers = (json[0]||[]).map(h=>String(h).trim());
+      buildMapUI(headers, colMap, 'mapGrid', [
+        {key:'name', label:'Название товара'},
+        {key:'stock', label:'Остаток на складе'},
+        {key:'sold', label:'Продано за период'},
+        {key:'revenue', label:'Выручка (для ABC-анализа, необязательно)'},
+      ]);
+      $('mapCard').classList.remove('hidden');
+      $('settingsCard').classList.remove('hidden');
+      $('resultsCard').classList.add('hidden');
+    });
+  }
+
+  // ---------- two-file mode ----------
+  const dropStock = $('dropStock'), fileInputStock = $('fileInputStock');
+  const dropSales = $('dropSales'), fileInputSales = $('fileInputSales');
+
+  function wireDrop(dropEl, inputEl, onFile){
+    dropEl.addEventListener('click', ()=>inputEl.click());
+    ['dragenter','dragover'].forEach(ev=>dropEl.addEventListener(ev, e=>{e.preventDefault(); e.stopPropagation(); dropEl.classList.add('drag');}));
+    ['dragleave','drop'].forEach(ev=>dropEl.addEventListener(ev, e=>{e.preventDefault(); e.stopPropagation(); dropEl.classList.remove('drag');}));
+    dropEl.addEventListener('drop', e=>{ const f=e.dataTransfer.files[0]; if(f) onFile(f); });
+    inputEl.addEventListener('change', e=>{ const f=e.target.files[0]; if(f) onFile(f); });
+  }
+
+  wireDrop(dropStock, fileInputStock, file=>{
+    $('fileErr').classList.add('hidden');
+    $('fileChipStock').innerHTML = `<span class="file-chip">📄 ${escapeHtml(file.name)}</span>`;
+    parseFile(file, json=>{
+      rawDataStock = json;
+      headersStock = (json[0]||[]).map(h=>String(h).trim());
+      buildMapUI(headersStock, colMapStock, 'mapGridStock', [
+        {key:'name', label:'Название товара'},
+        {key:'stock', label:'Остаток на складе'},
+      ]);
+      maybeShowTwoFileNext();
+    });
+  });
+
+  wireDrop(dropSales, fileInputSales, file=>{
+    $('fileErr').classList.add('hidden');
+    $('fileChipSales').innerHTML = `<span class="file-chip">📄 ${escapeHtml(file.name)}</span>`;
+    parseFile(file, json=>{
+      rawDataSales = json;
+      headersSales = (json[0]||[]).map(h=>String(h).trim());
+      buildMapUI(headersSales, colMapSales, 'mapGridSales', [
+        {key:'name', label:'Название товара'},
+        {key:'sold', label:'Продано за период'},
+        {key:'revenue', label:'Выручка (для ABC-анализа, необязательно)'},
+      ]);
+      maybeShowTwoFileNext();
+    });
+  });
+
+  function maybeShowTwoFileNext(){
+    if(rawDataStock.length && rawDataSales.length){
+      $('mapCard').classList.remove('hidden');
+      $('settingsCard').classList.remove('hidden');
+      $('resultsCard').classList.add('hidden');
+    }
+  }
+
+  function showErr(msg){
+    const e = $('fileErr');
+    e.textContent = msg;
+    e.classList.remove('hidden');
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  // ---------- column auto-detection ----------
+  // Order matters: earlier hints are tried first across ALL columns before
+  // falling back to the next, so a specific phrase ("общий остаток") wins
+  // over a generic one ("остаток") that also matches an unwanted column
+  // (e.g. a per-branch "Fairy Prof Ош (Остаток)"), and "продано" (units)
+  // wins over "продажи" (number of sales/receipts).
+  const NAME_HINTS = ['наименование','название товара','назв','товар','наимен','продукт','name'];
+  const STOCK_HINTS = ['общий остаток','итого остаток','остаток на складе','остаток','склад','налич','stock','баланс'];
+  const SOLD_HINTS = ['продано','кол-во продан','шт продано','реализ','расход','sold','продаж'];
+  const REVENUE_HINTS = ['выручка','сумма продаж','revenue','сумма реализ'];
+
+  function guessColumn(hdrs, hints){
+    for(const hint of hints){
+      for(let i=0;i<hdrs.length;i++){
+        if(hdrs[i].toLowerCase().includes(hint)) return i;
+      }
+    }
+    return -1;
+  }
+  const HINTS = { name:NAME_HINTS, stock:STOCK_HINTS, sold:SOLD_HINTS, revenue:REVENUE_HINTS };
+
+  function buildMapUI(hdrs, map, gridId, fields){
+    fields.forEach(f=>{ if(map[f.key]===-1 || map[f.key]===undefined) map[f.key] = guessColumn(hdrs, HINTS[f.key]); });
+
+    const grid = $(gridId);
+    grid.innerHTML = '';
+    fields.forEach(f=>{
+      const div = document.createElement('div');
+      const sel = document.createElement('select');
+      let opts = '<option value="-1">— не выбрано —</option>';
+      hdrs.forEach((h,i)=>{
+        opts += `<option value="${i}" ${map[f.key]===i?'selected':''}>${escapeHtml(h || ('Колонка '+(i+1)))}</option>`;
+      });
+      div.innerHTML = `<label>${f.label}</label>`;
+      sel.innerHTML = opts;
+      sel.addEventListener('change', ()=>{ map[f.key] = parseInt(sel.value,10); });
+      div.appendChild(sel);
+      grid.appendChild(div);
+    });
+  }
+
+  // ---------- calculation ----------
+  $('calcBtn').addEventListener('click', calculate);
+
+  function normName(s){
+    return String(s).trim().toLowerCase().replace(/\s+/g,' ');
+  }
+
+  function buildItemsSingleFile(){
+    if(colMap.name<0 || colMap.stock<0 || colMap.sold<0){
+      alert('Выбери все три колонки: название, остаток, продано.');
+      return null;
+    }
+    saveHints({name:headers[colMap.name], stock:headers[colMap.stock], sold:headers[colMap.sold]});
+    const body = rawData.slice(1);
+    const items = [];
+    body.forEach(r=>{
+      const name = (r[colMap.name] ?? '').toString().trim();
+      if(!name) return;
+      const stock = parseNum(r[colMap.stock]);
+      const sold = parseNum(r[colMap.sold]);
+      const revenue = colMap.revenue>=0 ? parseNum(r[colMap.revenue]) : 0;
+      items.push({name, stock, sold, revenue});
+    });
+    return items;
+  }
+
+  function buildItemsTwoFiles(){
+    if(colMapStock.name<0 || colMapStock.stock<0){
+      alert('В файле с остатками выбери колонки «название» и «остаток».');
+      return null;
+    }
+    if(colMapSales.name<0 || colMapSales.sold<0){
+      alert('В файле с продажами выбери колонки «название» и «продано».');
+      return null;
+    }
+    const stockMap = {}; // normName -> {name, stock}
+    rawDataStock.slice(1).forEach(r=>{
+      const name = (r[colMapStock.name] ?? '').toString().trim();
+      if(!name) return;
+      const key = normName(name);
+      const stock = parseNum(r[colMapStock.stock]);
+      if(!stockMap[key]) stockMap[key] = {name, stock:0};
+      stockMap[key].stock += stock;
+    });
+    const salesMap = {}; // normName -> {name, sold, revenue}
+    rawDataSales.slice(1).forEach(r=>{
+      const name = (r[colMapSales.name] ?? '').toString().trim();
+      if(!name) return;
+      const key = normName(name);
+      const sold = parseNum(r[colMapSales.sold]);
+      const revenue = colMapSales.revenue>=0 ? parseNum(r[colMapSales.revenue]) : 0;
+      if(!salesMap[key]) salesMap[key] = {name, sold:0, revenue:0};
+      salesMap[key].sold += sold;
+      salesMap[key].revenue += revenue;
+    });
+    const allKeys = new Set([...Object.keys(stockMap), ...Object.keys(salesMap)]);
+    const items = [];
+    let unmatched = 0;
+    allKeys.forEach(key=>{
+      const s = stockMap[key], v = salesMap[key];
+      const noStockData = !s && !!v; // sold, but this product isn't in the stock file at all
+      if(noStockData) unmatched++;
+      items.push({
+        name: (s && s.name) || (v && v.name) || key,
+        stock: s ? s.stock : 0,
+        sold: v ? v.sold : 0,
+        revenue: v ? v.revenue : 0,
+        noStockData,
+      });
+    });
+    if(unmatched>0){
+      toast(unmatched + ' товар(ов) из «продажи» не нашли в «остатках» — см. вкладку «Нет данных»');
+    }
+    return items;
+  }
+
+  function calculate(){
+    const items = mode==='two' ? buildItemsTwoFiles() : buildItemsSingleFile();
+    if(!items) return;
+
+    settings.periodDays = Math.max(1, parseFloat($('periodDays').value)||30);
+    settings.targetDays = Math.max(1, parseFloat($('targetDays').value)||30);
+    settings.critDays = Math.max(0, parseFloat($('critDays').value)||7);
+
+    // merge duplicate product names (sum)
+    const merged = {};
+    items.forEach(it=>{
+      if(!merged[it.name]) merged[it.name] = {name:it.name, stock:0, sold:0, revenue:0, noStockData:false};
+      merged[it.name].stock += it.stock;
+      merged[it.name].sold += it.sold;
+      merged[it.name].revenue += (it.revenue||0);
+      if(it.noStockData) merged[it.name].noStockData = true;
+    });
+
+    computed = Object.values(merged).map(it=>{
+      const velocity = it.sold / settings.periodDays; // units per day
+      // With no sales at all, "days left" is meaningless (there's no demand
+      // depleting the stock) — treat it as "not applicable", not as "0 days
+      // left / critical". Only when there IS demand (velocity>0) does a low
+      // or zero stock mean something urgent.
+      const daysLeft = velocity > 0 ? (it.stock / velocity) : Infinity;
+      const targetStock = velocity * settings.targetDays;
+      let reorderQty = Math.max(0, Math.round(targetStock - it.stock));
+      if(velocity === 0) reorderQty = 0; // nothing sold -> don't suggest buying more
+      let status = 'ok';
+      if(it.noStockData){
+        // We genuinely don't know this product's stock (it sold but isn't in
+        // the stock file at all) — don't pretend it's "out of stock" or
+        // compute a reorder quantity from a guessed 0; flag it for a manual check.
+        reorderQty = 0;
+        status = 'unknown';
+      }
+      else if(velocity>0 && it.stock<=0) status = 'out';
+      else if(velocity>0 && daysLeft <= settings.critDays) status = 'critical';
+      else if(reorderQty>0) status = 'reorder';
+      else if(it.sold===0) status = 'dead'; // no stock movement at all this period
+      return {...it, velocity, daysLeft, reorderQty, status};
+    });
+
+    attachAbcAndMinStock(computed);
+
+    $('resultsCard').classList.remove('hidden');
+    renderSummary();
+    renderTable();
+    $('resultsCard').scrollIntoView({behavior:'smooth', block:'start'});
+  }
+
+  // ---------- ABC-анализ + свой минимальный остаток на товар ----------
+  // Classic ABC split by cumulative contribution: A = top ~80% of total
+  // revenue (or, if no revenue column was mapped, of total units sold),
+  // B = next ~15% (up to ~95%), C = the remaining long tail.
+  function attachAbcAndMinStock(list){
+    const hasRevenue = list.some(it=>it.revenue>0);
+    const basisKey = hasRevenue ? 'revenue' : 'sold';
+    const total = list.reduce((s,it)=>s+(it[basisKey]||0), 0);
+
+    const ranked = list.slice().sort((a,b)=>(b[basisKey]||0)-(a[basisKey]||0));
+    let cum = 0;
+    ranked.forEach(it=>{
+      cum += (it[basisKey]||0);
+      const share = total>0 ? cum/total : 0;
+      if(it[basisKey]<=0) it.abc = 'C';
+      else if(share<=0.8) it.abc = 'A';
+      else if(share<=0.95) it.abc = 'B';
+      else it.abc = 'C';
+    });
+    list.abcBasis = basisKey;
+
+    list.forEach(it=>{
+      const key = normName(it.name);
+      const min = minStockMap[key];
+      it.minStock = (min===undefined || min===null || min==='') ? null : Number(min);
+      it.belowMinStock = it.minStock!==null && !isNaN(it.minStock) && it.stock<=it.minStock;
+    });
+  }
+
+  // ---------- persisted custom per-product minimum stock (best effort, per-browser only) ----------
+  function loadMinStock(){
+    try{
+      const raw = localStorage.getItem('fp_inventory_minstock');
+      return raw ? JSON.parse(raw) : {};
+    }catch(e){ return {}; }
+  }
+  function saveMinStock(){
+    try{ localStorage.setItem('fp_inventory_minstock', JSON.stringify(minStockMap)); }catch(e){}
+  }
+  minStockMap = loadMinStock();
+
+  function setMinStock(name, value){
+    const key = normName(name);
+    if(value===null || value===undefined || value==='' || isNaN(value)){
+      delete minStockMap[key];
+    } else {
+      minStockMap[key] = Number(value);
+    }
+    saveMinStock();
+    if(computed.length){
+      attachAbcAndMinStock(computed);
+      renderSummary();
+      renderTable();
+    }
+  }
+
+  function parseNum(v){
+    if(typeof v === 'number') return v;
+    if(v==null || v==='') return 0;
+    const n = parseFloat(String(v).replace(/\s/g,'').replace(',','.'));
+    return isNaN(n) ? 0 : n;
+  }
+
+  function renderSummary(){
+    const total = computed.length;
+    const needReorder = computed.filter(c=>c.reorderQty>0).length;
+    const critical = computed.filter(c=>c.status==='critical'||c.status==='out').length;
+    const dead = computed.filter(c=>c.sold===0).length;
+    const unknown = computed.filter(c=>c.status==='unknown').length;
+    const belowMin = computed.filter(c=>c.belowMinStock).length;
+    $('summary').innerHTML = `
+      <div class="stat"><div class="num">${total}</div><div class="lbl">товаров в выгрузке</div></div>
+      <div class="stat warn"><div class="num">${needReorder}</div><div class="lbl">нужно заказать</div></div>
+      <div class="stat danger"><div class="num">${critical}</div><div class="lbl">критично мало / закончилось</div></div>
+      <div class="stat"><div class="num">${dead}</div><div class="lbl">не продавались совсем</div></div>
+      ${unknown>0?`<div class="stat warn"><div class="num">${unknown}</div><div class="lbl">продавались, но нет в файле остатков</div></div>`:''}
+      ${belowMin>0?`<div class="stat danger"><div class="num">${belowMin}</div><div class="lbl">ниже своего минимального остатка</div></div>`:''}
+    `;
+  }
+
+  // ---------- tabs ----------
+  document.querySelectorAll('.tab').forEach(t=>{
+    t.addEventListener('click', ()=>{
+      document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+      t.classList.add('active');
+      activeTab = t.dataset.tab;
+      sortKey = null;
+      renderTable();
+    });
+  });
+  $('searchBox').addEventListener('input', renderTable);
+  $('abcFilter').addEventListener('change', renderTable);
+
+  function getRowsForTab(){
+    let rows = computed.slice();
+    if(activeTab==='reorder'){
+      rows = rows.filter(r=>r.reorderQty>0 || r.status==='critical' || r.status==='out');
+      rows.sort((a,b)=>a.daysLeft-b.daysLeft);
+    } else if(activeTab==='top'){
+      rows = rows.filter(r=>r.sold>0);
+      rows.sort((a,b)=>b.sold-a.sold);
+    } else if(activeTab==='worst'){
+      rows = rows.filter(r=>r.stock>0);
+      rows.sort((a,b)=>a.sold-b.sold || b.stock-a.stock);
+    } else if(activeTab==='unknown'){
+      rows = rows.filter(r=>r.status==='unknown');
+      rows.sort((a,b)=>b.sold-a.sold);
+    } else if(activeTab==='belowmin'){
+      rows = rows.filter(r=>r.belowMinStock);
+      rows.sort((a,b)=>(a.stock-(a.minStock||0))-(b.stock-(b.minStock||0)));
+    } else {
+      rows.sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+    }
+    const q = $('searchBox').value.trim().toLowerCase();
+    if(q) rows = rows.filter(r=>r.name.toLowerCase().includes(q));
+    const abcSel = $('abcFilter').value;
+    if(abcSel && abcSel!=='all') rows = rows.filter(r=>r.abc===abcSel);
+    if(sortKey){
+      rows.sort((a,b)=>{
+        let va=a[sortKey], vb=b[sortKey];
+        if(typeof va==='string') return va.localeCompare(vb,'ru')*sortDir;
+        return ((va||0)-(vb||0))*sortDir;
+      });
+    }
+    return rows;
+  }
+
+  const COLS = [
+    {key:'name', label:'Товар'},
+    {key:'abc', label:'ABC'},
+    {key:'stock', label:'Остаток'},
+    {key:'sold', label:'Продано'},
+    {key:'velocity', label:'Шт/день'},
+    {key:'daysLeft', label:'Хватит на (дней)'},
+    {key:'minStock', label:'Мин. остаток (свой)'},
+    {key:'reorderQty', label:'Заказать'},
+  ];
+
+  function renderTable(){
+    const head = $('tableHead');
+    head.innerHTML = COLS.map(c=>`<th data-key="${c.key}">${c.label}${sortKey===c.key?(sortDir===1?' ▲':' ▼'):''}</th>`).join('');
+    head.querySelectorAll('th').forEach(th=>{
+      th.addEventListener('click', ()=>{
+        const k = th.dataset.key;
+        if(sortKey===k) sortDir*=-1; else { sortKey=k; sortDir=1; }
+        renderTable();
+      });
+    });
+
+    const rows = getRowsForTab();
+    const body = $('tableBody');
+    if(!rows.length){
+      body.innerHTML = '';
+      $('emptyMsg').classList.remove('hidden');
+      return;
+    }
+    $('emptyMsg').classList.add('hidden');
+    body.innerHTML = rows.map(r=>{
+      let badge = '';
+      if(r.status==='unknown') badge = '<span class="badge warn">нет в файле остатков</span>';
+      else if(r.status==='out') badge = '<span class="badge danger">нет на складе</span>';
+      else if(r.status==='critical') badge = '<span class="badge danger">критично мало</span>';
+      else if(r.status==='reorder') badge = '<span class="badge warn">пора заказать</span>';
+      else if(r.sold===0) badge = '<span class="badge muted">не продаётся</span>';
+      else badge = '<span class="badge ok">ок</span>';
+      if(r.belowMinStock){
+        badge += ` <span class="badge danger">ниже мин. остатка (ABC ${escapeHtml(r.abc||'—')}) — нужен заказ</span>`;
+      }
+      const daysLeftStr = (r.status==='unknown' || r.daysLeft===Infinity) ? '—' : Math.round(r.daysLeft);
+      const stockCell = r.status==='unknown' ? '?' : fmt(r.stock);
+      const abcClass = r.abc==='A' ? 'ok' : (r.abc==='B' ? 'warn' : 'muted');
+      const abcCell = `<span class="badge ${abcClass}">${escapeHtml(r.abc||'—')}</span>`;
+      const minStockCell = `<input type="number" min="0" class="min-stock-input" data-name="${escapeHtml(r.name)}" value="${r.minStock===null?'':r.minStock}" placeholder="—" style="width:70px;padding:4px 6px;">`;
+      return `<tr>
+        <td>${escapeHtml(r.name)}</td>
+        <td>${abcCell}</td>
+        <td>${stockCell}</td>
+        <td>${fmt(r.sold)}</td>
+        <td>${r.velocity.toFixed(2)}</td>
+        <td>${daysLeftStr}</td>
+        <td>${minStockCell}</td>
+        <td>${r.reorderQty>0?('<b>'+fmt(r.reorderQty)+'</b>'):'—'} ${badge}</td>
+      </tr>`;
+    }).join('');
+    body.querySelectorAll('.min-stock-input').forEach(inp=>{
+      inp.addEventListener('change', ()=>{
+        setMinStock(inp.dataset.name, inp.value.trim()===''?null:parseFloat(inp.value));
+      });
+    });
+  }
+
+  function fmt(n){
+    return Math.round(n*100)/100;
+  }
+
+  // ---------- export ----------
+  let downloadsCap = null;
+  (async function(){
+    try{
+      if(window.claude && typeof window.claude.use === 'function'){
+        downloadsCap = await window.claude.use('downloads');
+      }
+    }catch(e){ downloadsCap = null; }
+  })();
+
+  function getExportRows(){
+    return computed.filter(r=>r.reorderQty>0 || r.status==='critical' || r.status==='out' || r.belowMinStock)
+      .sort((a,b)=>a.daysLeft-b.daysLeft);
+  }
+
+  const EXPORT_HEAD = ['Товар','ABC','Остаток','Продано за период','Шт в день','Хватит на дней','Мин. остаток (свой)','Заказать','Ниже своего минимума'];
+
+  function rowsToAoa(rows){
+    return [EXPORT_HEAD].concat(rows.map(r=>{
+      const daysLeftStr = r.daysLeft===Infinity ? '' : Math.round(r.daysLeft);
+      return [r.name, r.abc||'', fmt(r.stock), fmt(r.sold), Number(r.velocity.toFixed(2)), daysLeftStr, r.minStock===null?'':r.minStock, r.reorderQty, r.belowMinStock?'да':''];
+    }));
+  }
+
+  // Tab-separated text for the clipboard: pasting TSV into Excel/Sheets
+  // always splits it into columns correctly, regardless of regional
+  // settings or encoding — unlike a double-clicked CSV file, which depends
+  // on both. Used as a reliable fallback, and offered alongside the file.
+  function rowsToTsv(rows){
+    const aoa = rowsToAoa(rows);
+    return aoa.map(r=>r.map(c=>String(c)).join('\t')).join('\n');
+  }
+
+  // A real .xlsx has no delimiter or text-encoding ambiguity at all — Excel
+  // reads the cells directly — so it's the primary export format, sidestepping
+  // the CSV locale/encoding issues entirely.
+  function rowsToXlsxBlob(rows){
+    const ws = XLSX.utils.aoa_to_sheet(rowsToAoa(rows));
+    ws['!cols'] = [{wch:40},{wch:6},{wch:10},{wch:12},{wch:10},{wch:14},{wch:14},{wch:10},{wch:14}];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Закупка');
+    const arr = XLSX.write(wb, {bookType:'xlsx', type:'array'});
+    return new Blob([arr], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }
+
+  $('exportBtn').addEventListener('click', async ()=>{
+    const rows = getExportRows();
+    if(!rows.length){ toast('Нечего экспортировать — всё в порядке'); return; }
+
+    let saved = false;
+    if(downloadsCap){
+      try{
+        const blob = rowsToXlsxBlob(rows);
+        await downloadsCap.save({filename:'fairyprof_zakupka.xlsx', data: blob});
+        saved = true;
+        toast('Файл сохранён');
+      }catch(e){ saved = false; }
+    }
+    try{
+      await navigator.clipboard.writeText(rowsToTsv(rows));
+      if(!saved) toast('Скачивание недоступно — скопировано в буфер обмена, вставь (Ctrl+V) в таблицу');
+    }catch(e){
+      if(!saved) toast('Не получилось ни скачать, ни скопировать — попробуй выделить вручную');
+    }
+  });
+})();
+</script>
+</body>
+</html>
